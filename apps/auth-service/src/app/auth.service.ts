@@ -1,4 +1,4 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { BadRequestException, Injectable, Inject } from '@nestjs/common';
 import { PrismaService } from './prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
@@ -60,5 +60,41 @@ export class AuthService {
     });
 
     return { activeUsers };
+  }
+
+  async listUsersForAdmin() {
+    return this.prisma.user.findMany({
+      select: {
+        id: true,
+        email: true,
+        full_name: true,
+        phone: true,
+        role: true,
+        status: true,
+        created_at: true,
+      },
+      orderBy: { id: 'desc' },
+      take: 1000,
+    });
+  }
+
+  async getUsersByIds(ids: number[]) {
+    if (ids.length === 0) return [];
+    return this.prisma.user.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, email: true, full_name: true },
+    });
+  }
+
+  async updateUserStatus(userId: number, status: string) {
+    const allowed = ['active', 'blocked'];
+    if (!allowed.includes(status)) {
+      throw new BadRequestException('Invalid status');
+    }
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { status },
+      select: { id: true, status: true, email: true },
+    });
   }
 }

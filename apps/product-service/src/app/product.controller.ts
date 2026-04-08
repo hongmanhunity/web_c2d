@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Headers, UnauthorizedException, Inject, UseInterceptors, UploadedFile, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Headers, Query, UnauthorizedException, Inject, UseInterceptors, UploadedFile, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ProductService } from './product.service';
 
@@ -74,6 +74,15 @@ export class ProductController {
     return this.productService.getSellerContext(userId);
   }
 
+  @Post('seller/shop-application')
+  applyForShop(@Headers() headers: any, @Body() body: { name?: string; description?: string }) {
+    const userId = this.getProviderUserId(headers);
+    return this.productService.applyForShop(userId, {
+      name: body?.name ?? '',
+      description: body?.description,
+    });
+  }
+
   @Get('seller/:id')
   getSellerProductDetail(@Headers() headers: any, @Param('id') id: string) {
     const userId = this.getProviderUserId(headers);
@@ -101,6 +110,56 @@ export class ProductController {
   ) {
     this.requireInternalAccess(headers);
     return this.productService.approveShop(+id);
+  }
+
+  @Get('internal/admin/shops')
+  getAllShopsInternal(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Query('status') status?: string,
+  ) {
+    this.requireInternalAccess(headers);
+    return this.productService.getAllShopsForAdmin(status);
+  }
+
+  @Put('internal/admin/shops/:id/status')
+  updateShopStatusInternal(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Param('id') id: string,
+    @Body() body: { status?: string },
+  ) {
+    this.requireInternalAccess(headers);
+    return this.productService.updateShopStatus(+id, body.status ?? 'active');
+  }
+
+  @Delete('internal/admin/shops/:id')
+  deletePendingShopInternal(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Param('id') id: string,
+  ) {
+    this.requireInternalAccess(headers);
+    return this.productService.removePendingShop(+id);
+  }
+
+  @Get('internal/admin/products')
+  getAllProductsInternal(@Headers() headers: Record<string, string | string[] | undefined>) {
+    this.requireInternalAccess(headers);
+    return this.productService.getAllProductsForAdmin();
+  }
+
+  @Put('internal/admin/products/:id/status')
+  updateProductStatusInternal(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Param('id') id: string,
+    @Body() body: { status?: string },
+  ) {
+    this.requireInternalAccess(headers);
+    return this.productService.updateProductAdminStatus(+id, body.status ?? 'active');
+  }
+
+  @Get('internal/admin/reviews')
+  getAllReviewsInternal(@Headers() headers: Record<string, string | string[] | undefined>) {
+    this.requireInternalAccess(headers);
+    return this.productService.getAllReviewsForAdmin();
   }
 
   // --- PUBLIC ROUTES (TAXONOMY MUST BE BEFORE :id) ---

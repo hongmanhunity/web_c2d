@@ -1,5 +1,5 @@
 import { FC, ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 interface SellerLayoutProps {
   children: ReactNode;
@@ -8,6 +8,7 @@ interface SellerLayoutProps {
 
 export const SellerLayout: FC<SellerLayoutProps> = ({ children, pageTitle = 'Serene Seller' }) => {
   const location = useLocation();
+  const navigate = useNavigate();
 
   // Helper để xác định class cho NavLink
   const getNavLinkClass = ({ isActive }: { isActive: boolean }) => 
@@ -36,9 +37,9 @@ export const SellerLayout: FC<SellerLayoutProps> = ({ children, pageTitle = 'Ser
             <span className="material-symbols-outlined">dashboard</span> Dashboard
           </NavLink>
           
-          <a href="#" className="flex items-center gap-3 px-4 py-3 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-60">
+          <NavLink to="/seller/orders" className={getNavLinkClass}>
             <span className="material-symbols-outlined">shopping_cart</span> Orders
-          </a>
+          </NavLink>
           
           <NavLink 
             to="/seller/products" 
@@ -51,13 +52,13 @@ export const SellerLayout: FC<SellerLayoutProps> = ({ children, pageTitle = 'Ser
             <span className="material-symbols-outlined">inventory_2</span> Products
           </NavLink>
           
-          <a href="#" className="flex items-center gap-3 px-4 py-3 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-60">
-            <span className="material-symbols-outlined">layers</span> Inventory
-          </a>
+          <NavLink to="/seller/reviews" className={getNavLinkClass}>
+            <span className="material-symbols-outlined">rate_review</span> Reviews
+          </NavLink>
           
-          <a href="#" className="flex items-center gap-3 px-4 py-3 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-60">
-            <span className="material-symbols-outlined">monitoring</span> Analytics
-          </a>
+          <NavLink to="/seller/revenue" className={getNavLinkClass}>
+            <span className="material-symbols-outlined">wallet</span> Revenue
+          </NavLink>
           
           <a href="#" className="flex items-center gap-3 px-4 py-3 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-60">
             <span className="material-symbols-outlined">settings</span> Settings
@@ -84,11 +85,33 @@ export const SellerLayout: FC<SellerLayoutProps> = ({ children, pageTitle = 'Ser
           </div>
         </div>
         <div className="flex items-center gap-6">
+          <button
+            type="button"
+            onClick={() => navigate('/marketplace')}
+            className="hidden md:inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold transition-colors"
+            title="Chuyển sang giao diện mua hàng"
+          >
+            <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
+            Mua hàng
+          </button>
           <div className="flex items-center gap-4 text-[#707882]">
             <button className="hover:text-[#00629d] transition-colors"><span className="material-symbols-outlined">notifications</span></button>
             <button className="hover:text-[#00629d] transition-colors"><span className="material-symbols-outlined">chat_bubble</span></button>
             <button className="hover:text-[#00629d] transition-colors"><span className="material-symbols-outlined">account_circle</span></button>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              localStorage.removeItem('c2c_token');
+              localStorage.removeItem('c2c_user');
+              navigate('/login');
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-red-50 hover:bg-red-100 text-red-700 text-sm font-semibold transition-colors"
+            title="Đăng xuất"
+          >
+            <span className="material-symbols-outlined text-[18px]">logout</span>
+            Đăng xuất
+          </button>
           <button className="bg-[#00629d] text-white px-6 py-2 rounded-full text-sm font-semibold hover:opacity-90 transition-opacity">
             Go Live
           </button>

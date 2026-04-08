@@ -1,6 +1,7 @@
 import { FC, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AUTH_API_URL, PRODUCT_API_URL } from '../../config/api';
+import { Link, useNavigate } from 'react-router-dom';
+import { AUTH_API_URL } from '../../config/api';
+import { mergeSellerContextIntoSession } from '../../utils/sellerSession';
 
 export const LoginPage: FC = () => {
   const [email, setEmail] = useState('');
@@ -32,30 +33,22 @@ export const LoginPage: FC = () => {
 
       // Store JWT Token & Session Data securely
       localStorage.setItem('c2c_token', data.access_token);
+      localStorage.setItem('c2c_user', JSON.stringify(data.user));
 
-      let sellerContext: { isSeller?: boolean; shop?: any } | null = null;
+      let sellerContext: { shop?: unknown; pendingShop?: unknown } | null = null;
       if (data.user.role !== 'admin') {
-        const sellerRes = await fetch(`${PRODUCT_API_URL}/seller/context`, {
-          headers: { 'Authorization': `Bearer ${data.access_token}` }
-        });
-        if (sellerRes.ok) {
-          sellerContext = await sellerRes.json();
-        }
+        sellerContext = await mergeSellerContextIntoSession();
       }
 
-      const sessionUser = {
-        ...data.user,
-        shop: sellerContext?.shop || null
-      };
-      localStorage.setItem('c2c_user', JSON.stringify(sessionUser));
+      const sessionUser = JSON.parse(localStorage.getItem('c2c_user')!);
 
-      // Route to correct portal based on role/shop status
+      // Route to correct portal based on role/shop status (chỉ cửa hàng đã duyệt)
       if (sellerContext?.shop) {
         navigate('/seller');
       } else if (sessionUser.role === 'admin') {
         navigate('/admin');
       } else {
-        navigate('/'); // Default marketplace
+        navigate('/marketplace'); // Default marketplace for buyers
       }
     } catch (err: any) {
       setError(err.message || 'Cannot reach Authentication service');
@@ -166,7 +159,10 @@ export const LoginPage: FC = () => {
             </form>
 
             <div className="mt-8 text-center text-sm font-medium text-[#707882]">
-              Người xem mới? <a href="#" className="font-bold text-[#00629d] hover:underline">Tạo một tài khoản ngay</a>
+              Người xem mới?{' '}
+              <Link to="/register" className="font-bold text-[#00629d] hover:underline">
+                Tạo một tài khoản ngay
+              </Link>
             </div>
           </div>
         </div>

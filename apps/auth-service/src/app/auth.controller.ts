@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UnauthorizedException, Inject, Get, Headers, ForbiddenException } from '@nestjs/common';
+import { Controller, Post, Body, UnauthorizedException, Inject, Get, Put, Param, Query, Headers, ForbiddenException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 
 @Controller('auth')
@@ -33,5 +33,34 @@ export class AuthController {
   getAdminStats(@Headers() headers: Record<string, string | string[] | undefined>) {
     this.requireInternalAccess(headers);
     return this.authService.getAdminStats();
+  }
+
+  @Get('internal/admin/users')
+  listUsersForAdmin(@Headers() headers: Record<string, string | string[] | undefined>) {
+    this.requireInternalAccess(headers);
+    return this.authService.listUsersForAdmin();
+  }
+
+  @Get('internal/admin/users-by-ids')
+  getUsersByIds(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Query('ids') ids: string,
+  ) {
+    this.requireInternalAccess(headers);
+    const arr = (ids || '')
+      .split(',')
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => !Number.isNaN(n));
+    return this.authService.getUsersByIds(arr);
+  }
+
+  @Put('internal/admin/users/:id/status')
+  updateUserStatus(
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Param('id') id: string,
+    @Body() body: { status?: string },
+  ) {
+    this.requireInternalAccess(headers);
+    return this.authService.updateUserStatus(+id, body.status ?? 'active');
   }
 }

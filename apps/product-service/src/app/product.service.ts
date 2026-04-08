@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, UnauthorizedException, Inject } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, UnauthorizedException, Inject } from '@nestjs/common';
 import { PrismaService } from './prisma.service';
 
 @Injectable()
@@ -79,6 +79,7 @@ export class ProductService {
           category_id: Number(data.category_id) || 1,
           base_price: Number(data.base_price),
           thumbnail_url: data.thumbnail_url || '',
+          status: 'draft',
         }
       });
       console.log('[CREATE] Step 1 done. Product ID:', product.id);
@@ -256,11 +257,74 @@ export class ProductService {
 
   // Get a single product for seller editing (no status filter, all relations)
   async getSellerContext(userId: number) {
-    const shop = await this.findActiveSellerShop(userId);
-    return {
-      isSeller: !!shop,
-      shop
-    };
+    const row = await this.prisma.shop.findFirst({
+      where: { owner_id: userId },
+      select: {
+        id: true,
+        owner_id: true,
+        name: true,
+        slug: true,
+        logo_url: true,
+        rating: true,
+        status: true,
+      },
+    });
+
+    if (!row) {
+      return { isSeller: false, shop: null, pendingShop: null };
+    }
+
+    if (row.status === 'active') {
+      return { isSeller: true, shop: row, pendingShop: null };
+    }
+
+    if (row.status === 'pending') {
+      return { isSeller: false, shop: null, pendingShop: row };
+    }
+
+    return { isSeller: false, shop: null, pendingShop: null };
+  }
+
+  async applyForShop(userId: number, data: { name: string; description?: string }) {
+    const name = (data.name || '').trim();
+    if (!name) {
+      throw new BadRequestException('Tên cửa hàng là bắt buộc');
+    }
+
+    const existing = await this.prisma.shop.findFirst({
+      where: { owner_id: userId },
+      select: { id: true, status: true },
+    });
+
+    if (existing) {
+      if (existing.status === 'pending') {
+        throw new BadRequestException('Bạn đã gửi đơn đăng ký, vui lòng chờ admin duyệt.');
+      }
+      if (existing.status === 'active') {
+        throw new BadRequestException('Bạn đã có cửa hàng đang hoạt động.');
+      }
+    }
+
+    const slug = this.generateSlug(name);
+
+    return this.prisma.shop.create({
+      data: {
+        owner_id: userId,
+        name,
+        description: (data.description || '').trim() || null,
+        slug,
+        status: 'pending',
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        logo_url: true,
+        rating: true,
+        status: true,
+        created_at: true,
+      },
+    });
   }
 
   async getSellerProductById(userId: number, productId: number) {
@@ -342,6 +406,99 @@ export class ProductService {
     });
   }
 
+  async getAllShopsForAdmin(status?: string) {
+    const where =
+      status && status !== 'all' ? { status } : {};
+    const rows = await this.prisma.shop.findMany({
+      where,
+      orderBy: { created_at: 'desc' },
+      take: 500,
+      select: {
+        id: true,
+        owner_id: true,
+        name: true,
+        slug: true,
+        description: true,
+        rating: true,
+        status: true,
+        created_at: true,
+      },
+    });
+    return rows.map((r) => ({
+      ...r,
+      rating: r.rating != null ? Number(r.rating) : 0,
+    }));
+  }
+
+  async updateShopStatus(id: number, status: string) {
+    const allowed = ['active', 'banned', 'pending'];
+    if (!allowed.includes(status)) {
+      throw new BadRequestException('Invalid status');
+    }
+    return this.prisma.shop.update({
+      where: { id },
+      data: { status },
+      select: { id: true, status: true, name: true },
+    });
+  }
+
+  /** Từ chối đơn đăng ký: xóa shop đang pending để người dùng có thể gửi đơn mới. */
+  async removePendingShop(id: number) {
+    const shop = await this.prisma.shop.findUnique({ where: { id } });
+    if (!shop) throw new NotFoundException('Shop not found');
+    if (shop.status !== 'pending') {
+      throw new BadRequestException('Chỉ có thể từ chối đơn đang chờ duyệt');
+    }
+    await this.prisma.shop.delete({ where: { id } });
+    return { ok: true as const, id };
+  }
+
+  async getAllProductsForAdmin() {
+    const rows = await this.prisma.product.findMany({
+      take: 500,
+      orderBy: { created_at: 'desc' },
+      include: { shop: { select: { id: true, name: true } } },
+    });
+    return rows.map((p) => ({
+      id: p.id,
+      name: p.name,
+      status: p.status,
+      shop_id: p.shop_id,
+      shop_name: p.shop?.name ?? '—',
+      created_at: p.created_at,
+      base_price: p.base_price != null ? Number(p.base_price) : 0,
+    }));
+  }
+
+  async updateProductAdminStatus(id: number, status: string) {
+    const allowed = ['active', 'hidden', 'banned'];
+    if (!allowed.includes(status)) {
+      throw new BadRequestException('Invalid status');
+    }
+    return this.prisma.product.update({
+      where: { id },
+      data: { status },
+      select: { id: true, status: true, name: true },
+    });
+  }
+
+  async getAllReviewsForAdmin() {
+    const rows = await this.prisma.review.findMany({
+      take: 500,
+      orderBy: { created_at: 'desc' },
+      include: { product: { select: { id: true, name: true } } },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      user_id: r.user_id,
+      product_id: r.product_id,
+      rating: r.rating,
+      comment: r.comment,
+      created_at: r.created_at,
+      product_name: r.product?.name ?? '—',
+    }));
+  }
+
   // =====================
   // PUBLIC CONTEXT
   // =====================
@@ -351,11 +508,11 @@ export class ProductService {
     return this.prisma.product.findMany({
       where: { status: 'active' },
       include: { 
-        shop: { select: { name: true, logo_url: true, rating: true } }, 
+        shop: { select: { id: true, name: true, logo_url: true, rating: true } }, 
         images: { where: { is_primary: true } } 
       },
       orderBy: { created_at: 'desc' },
-      take: 20
+      take: 100
     });
   }
 
